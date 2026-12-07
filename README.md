@@ -1,3 +1,5 @@
+<p align="center"><img src="web/favicon.svg" width="96" alt="Blockseq icon: three blocks stepping in like an outline"></p>
+
 # Blockseq
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
