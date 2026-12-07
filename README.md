@@ -1,6 +1,9 @@
-<p align="center"><img src="web/favicon.svg" width="96" alt="Blockseq icon: three blocks stepping in like an outline"></p>
-
 # Blockseq
+
+<img src="web/favicon.svg" width="96" align="right" alt="">
+
+A self-hosted, Logseq-style outliner. Your notes live on your own server, and
+you use them from any browser on your network or VPN.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange?logo=rust&logoColor=white)](https://www.rust-lang.org)
@@ -8,9 +11,6 @@
 [![Database: SQLite](https://img.shields.io/badge/database-SQLite-003B57?logo=sqlite&logoColor=white)](ARCHITECTURE.md)
 [![Self-hosted](https://img.shields.io/badge/self--hosted-yes-2ea44f)](docs/deploy.md)
 [![No JavaScript dependencies](https://img.shields.io/badge/JS%20dependencies-none-2ea44f)](AGENTS.md)
-
-A self-hosted, Logseq-style outliner. Your notes live on your own server, and
-you use them from any browser on your network or VPN.
 
 ![Journals with tasks, page links and tags](docs/screenshots/journals.png)
 
