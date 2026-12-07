@@ -4,6 +4,10 @@ All notable changes to Blockseq are listed here, newest first. Each entry ends w
 
 ## Unreleased
 
+### Changed
+
+- **New icon.** The browser tab icon is three blocks stepping in like an outline (amber, coral, mint) joined by a tree line, on deep navy, matching the Android app's new icon. (`6636bd5`)
+
 ### Added
 
 - **Format bar placement.** Settings → Editor → Formatting bar placement: **Movable** (drag the bar by its ⠿ handle to park it anywhere; double-click the handle to bring it back) or **Inline** (the bar is inserted between the edited block and the row above, so it covers nothing).
