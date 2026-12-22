@@ -1,0 +1,16 @@
+notes saved: true
+empty at first: true
+key shown once: true
+settings lists it: true
+key reads the totals: true
+key reads the tasks: true
+bearer works too: true
+not the rest of the API: true
+not key management: true
+not as a password: true
+wrong key refused: true
+nothing without a key: true
+key file holds no key: true
+revoked key refused: true
+list empty again: true
+key hidden after Done: true

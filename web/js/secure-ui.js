@@ -4,7 +4,7 @@ import { el } from './dom.js';
 import * as sec from './crypto.js';
 import { openModal, closeModal, toast, copyText } from './ui.js';
 import { signOut } from './signin.js';
-import { api } from './api.js';
+import { api, explain } from './api.js';
 
 function passwordField(label, autocomplete = 'current-password') {
   const wrap = el('label', 'field');
@@ -189,8 +189,78 @@ async function signInSection(wrap) {
     el('h4', 'settings-subheading', 'Paired devices'),
   );
   const list = el('div', 'device-list');
-  wrap.append(list, el('h4', 'settings-subheading', 'Encrypted blocks'));
-  await drawDevices(list);
+  const keys = el('div', 'device-list dashboard-keys');
+  const made = el('div', 'dashboard-made');
+  const name = el('input', 'dashboard-name');
+  name.placeholder = 'Dashboard name, e.g. Homepage';
+  name.autocomplete = 'off';
+  const make = el('button', '', 'Create dashboard key');
+  make.type = 'button';
+  const err = el('p', 'error small');
+  const run = busy(make, err, () => createDashboardKey(name, keys, made));
+  make.addEventListener('click', run);
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+  const makeRow = el('div', 'status-actions');
+  makeRow.append(name, make);
+  wrap.append(
+    list,
+    el('h4', 'settings-subheading', 'Dashboard keys'),
+    el('p', 'small', 'A dashboard such as Homepage can show your page and task counts, open tasks and recent pages. It reads them from /api/dashboard with a key of its own, which opens nothing else: it cannot change notes, read pages or sign in.'),
+    keys, makeRow, err, made,
+    el('h4', 'settings-subheading', 'Encrypted blocks'),
+  );
+  await Promise.all([drawDevices(list), drawDashboardKeys(keys)]);
+}
+
+async function drawDashboardKeys(list) {
+  const keys = await api.dashboardKeys().catch(() => null);
+  if (!keys) { list.replaceChildren(el('p', 'muted small', 'Could not load the dashboard keys.')); return; }
+  if (!keys.length) { list.replaceChildren(el('p', 'muted small', 'No dashboard keys yet.')); return; }
+  const when = (ms) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  list.replaceChildren(...keys.map((k) => {
+    const row = el('div', 'device-row');
+    const info = el('div', '');
+    info.append(el('strong', '', k.name), el('div', 'muted small', `Made ${when(k.created)} · last used ${k.last_seen > k.created ? when(k.last_seen) : 'never'}`));
+    const revoke = el('button', '', 'Revoke');
+    revoke.type = 'button';
+    revoke.addEventListener('click', async () => {
+      if (!confirm(`Revoke “${k.name}”? That dashboard stops showing Blockseq until it gets a new key.`)) return;
+      const r = await api.revokeDashboardKey(k.id);
+      if (!r.ok && r.status !== 404) { toast('Could not revoke it'); return; }
+      toast(`Revoked ${k.name}`);
+      drawDashboardKeys(list);
+    });
+    row.append(info, revoke);
+    return row;
+  }));
+}
+
+// Makes a key and shows it in place, once (Settings is itself a dialog, so
+// a second dialog would close it).
+async function createDashboardKey(name, list, made) {
+  const r = await api.createDashboardKey(name.value.trim() || 'Dashboard');
+  if (!r.ok) throw new Error(explain(r.data, 'Could not make the key.'));
+  name.value = '';
+  await drawDashboardKeys(list);
+  if (!r.data.key) {
+    made.replaceChildren(el('p', 'small', 'Blockseq has no password (BLOCKSEQ_PASSWORD), so the dashboard addresses are open to anyone who can reach the server, like everything else. No key is needed.'));
+    return;
+  }
+  const key = r.data.key;
+  const copy = el('button', '', 'Copy');
+  copy.type = 'button';
+  copy.addEventListener('click', () => { copyText(key); toast('Key copied'); });
+  const done = el('button', '', 'Done');
+  done.type = 'button';
+  done.addEventListener('click', () => made.replaceChildren());
+  const tools = el('div', 'status-actions');
+  tools.append(copy, done);
+  made.replaceChildren(
+    el('p', 'small', 'Your new key. Put it in the dashboard\'s settings, sent as an X-Api-Key header. It is shown only this once.'),
+    el('div', 'recovery-key dashboard-key', key),
+    tools,
+    el('p', 'muted small', `Addresses: ${location.origin}/api/dashboard, /api/dashboard/tasks and /api/dashboard/recent. Changing BLOCKSEQ_PASSWORD revokes every key.`),
+  );
 }
 
 // Apps paired with their own token (the password is not stored on them).

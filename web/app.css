@@ -1506,6 +1506,7 @@ html.wide .embed-wrap { width: 860px; }
   user-select: all;
   overflow-wrap: anywhere;
 }
+.recovery-key.dashboard-key { font-size: 14px; letter-spacing: 0; }
 .link-button { align-self: flex-start; border: none; background: none; color: var(--accent); padding: 0; font-size: 13px; }
 .link-button:hover { text-decoration: underline; }
 .security-actions { justify-content: flex-start; flex-wrap: wrap; margin: 8px 0; }
@@ -1708,3 +1709,5 @@ span.diff-del, span.diff-add { background: none; }
 
 /* --- in a block: a horizontal line */
 .md-hr { border: none; border-top: 1px solid var(--border, #8884); margin: 0.6em 0; }
+.dashboard-name { flex: 1; min-width: 12em; }
+.dashboard-made:not(:empty) { margin: 8px 0 4px; display: flex; flex-direction: column; gap: 8px; }

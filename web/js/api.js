@@ -81,6 +81,10 @@ export const api = {
   // Paired devices (apps with their own token), and unpairing one.
   devices: () => getJson('/api/devices', { global: true }),
   revokeDevice: (id) => request('DELETE', `/api/devices?id=${enc(id)}`, undefined, { global: true }),
+  // Read-only keys for dashboards such as Homepage (docs/dashboard.md).
+  dashboardKeys: () => getJson('/api/dashboard-keys', { global: true }),
+  createDashboardKey: (name) => request('POST', '/api/dashboard-keys', { name }, { global: true }),
+  revokeDashboardKey: (id) => request('DELETE', `/api/dashboard-keys?id=${enc(id)}`, undefined, { global: true }),
   // Zips of Main saved before each Restore into Main, newest first.
   backups: () => getJson('/api/backups', { global: true }),
   // Ends this browser's session, or every browser's with `all`.
