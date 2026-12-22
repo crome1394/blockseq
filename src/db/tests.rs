@@ -635,3 +635,25 @@ fn upgrade_to_v8_counts_existing_blocks() {
     drop(c);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_dashboard_counts_pages_journals_and_recent_edits() {
+    let c = mem();
+    let words = ["TODO".to_string(), "DONE".to_string()];
+    save_page(&c, "Dec 21st, 2026", 0, &[block("j1", None, "TODO Call Ada"), block("j2", None, "a note")], &words).unwrap();
+    save_page(&c, "Dec 1st, 2026", 0, &[block("j3", None, "DONE Old thing")], &words).unwrap();
+    save_page(&c, "Recipes", 0, &[block("p1", None, "Bread and butter")], &words).unwrap();
+    set_favorite(&c, "Recipes", true).unwrap();
+    // Saved in the same millisecond; set when each changed.
+    c.execute_batch("UPDATE pages SET updated_at = 1000; UPDATE pages SET updated_at = 3000 WHERE name = 'Recipes'; UPDATE pages SET updated_at = 2000 WHERE journal_day = 20261221;").unwrap();
+    let n = counts(&c, 20_261_221).unwrap();
+    assert_eq!((n.pages, n.journals, n.blocks, n.favorites, n.journal_today), (1, 2, 4, 1, 2), "{n:?}");
+    assert!(n.words >= 7);
+    assert_eq!(n.last_edit_page.as_deref(), Some("Recipes"), "the page saved last");
+    assert_eq!(counts(&c, 20_261_222).unwrap().journal_today, 0);
+    let recent = recent_pages(&c, 2).unwrap();
+    assert_eq!(recent.len(), 2);
+    assert_eq!((recent[0].name.as_str(), recent[1].name.as_str()), ("Recipes", "Dec 21st, 2026"));
+    assert_eq!(n.last_edit, 3000);
+    assert_eq!(tasks(&c).unwrap().len(), 2);
+}

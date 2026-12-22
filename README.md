@@ -25,6 +25,7 @@ you use them from any browser on your network or VPN.
 | **Privacy** | `#Encrypted` blocks are encrypted in your browser; the server only sees scrambled text |
 | **Safety** | Page history with restore, conflict check between devices, drafts that survive a crash |
 | **Workbooks** | Separate sets of notes, each with its own database, Markdown files and assets |
+| **Dashboards** | A read-only API with its own keys for Homepage and the like: page and task counts, open tasks, recent pages |
 | **Backups** | One `.zip` per workbook from the browser or cron; restore as new or into Main |
 | **Open files** | Every page is also written as Logseq-style Markdown |
 | **Small** | One binary with the UI built in; idles at 10–20 MB of RAM |
@@ -61,6 +62,7 @@ Put [Caddy](https://caddyserver.com) in front for HTTPS and set a password in
 | [Deploying](docs/deploy.md) | Install, upgrade, HTTPS with Caddy, VPN, every setting |
 | [Your data and backups](docs/data.md) | Where notes live, safety, backup, restore, nightly cron job |
 | [Using Blockseq](docs/usage.md) | Keyboard, formatting, files, tasks, maths, encrypted blocks |
+| [Dashboard API](docs/dashboard.md) | Read-only totals, tasks and recent pages for Homepage, and their keys |
 | [Architecture](ARCHITECTURE.md) | Data model, saving and sync, the API |
 | [Changelog](CHANGELOG.md) | What changed, by release |
 | [Contributing](AGENTS.md) | How to build, test and work on it |

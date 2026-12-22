@@ -210,3 +210,63 @@ pub fn get_block(conn: &Connection, id: &str) -> Result<Option<BlockHit>> {
         )
         .optional()?)
 }
+
+/// What a dashboard shows about a workbook (see `api::dashboard`).
+#[derive(Debug, Serialize, PartialEq)]
+pub struct Counts {
+    /// Pages that are not journals.
+    pub pages: i64,
+    /// Journal days with something written.
+    pub journals: i64,
+    pub blocks: i64,
+    pub words: i64,
+    pub favorites: i64,
+    /// Blocks on the given day's journal.
+    pub journal_today: i64,
+    /// When anything last changed (ms), and on which page.
+    pub last_edit: i64,
+    pub last_edit_page: Option<String>,
+}
+
+pub fn counts(conn: &Connection, today: i64) -> Result<Counts> {
+    let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0));
+    let last: Option<(i64, String)> = conn
+        .query_row("SELECT updated_at, name FROM pages ORDER BY updated_at DESC LIMIT 1", [], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()?;
+    Ok(Counts {
+        pages: one("SELECT COUNT(*) FROM pages p WHERE journal_day IS NULL AND EXISTS (SELECT 1 FROM blocks b WHERE b.page_id = p.id)")?,
+        journals: one("SELECT COUNT(*) FROM pages p WHERE journal_day IS NOT NULL AND EXISTS (SELECT 1 FROM blocks b WHERE b.page_id = p.id)")?,
+        blocks: one("SELECT COUNT(*) FROM blocks")?,
+        words: one("SELECT COALESCE(SUM(words), 0) FROM pages")?,
+        favorites: one("SELECT COUNT(*) FROM pages WHERE favorite = 1")?,
+        journal_today: conn.query_row(
+            "SELECT COUNT(*) FROM blocks b JOIN pages p ON p.id = b.page_id WHERE p.journal_day = ?1",
+            [today],
+            |r| r.get(0),
+        )?,
+        last_edit: last.as_ref().map_or(0, |l| l.0),
+        last_edit_page: last.map(|l| l.1),
+    })
+}
+
+/// Pages with something in them, most recently changed first.
+pub fn recent_pages(conn: &Connection, limit: i64) -> Result<Vec<PageSummary>> {
+    let mut stmt = conn.prepare(
+        "SELECT p.name, p.journal_day, p.created_at, p.updated_at, p.block_count, p.favorite, p.words
+         FROM pages p WHERE EXISTS (SELECT 1 FROM blocks b WHERE b.page_id = p.id)
+         ORDER BY p.updated_at DESC LIMIT ?1",
+    )?;
+    let rows = stmt.query_map([limit], |r| {
+        Ok(PageSummary {
+            name: r.get(0)?,
+            journal_day: r.get(1)?,
+            created_at: r.get(2)?,
+            updated_at: r.get(3)?,
+            block_count: r.get(4)?,
+            favorite: r.get(5)?,
+            words: r.get(6)?,
+            tags: Vec::new(),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}

@@ -75,6 +75,8 @@ pub struct AppState {
     pub sessions: session::Sessions,
     /// Paired devices such as the Android app (`devices.json`).
     pub devices: devices::Devices,
+    /// Read-only keys for dashboards (`dashboard-keys.json`).
+    pub dashboards: devices::Devices,
 }
 
 impl AppState {
@@ -290,6 +292,7 @@ async fn main() -> Result<()> {
         limiter: auth::Limiter::default(),
         sessions: session::Sessions::load(&data_dir, db::now_ms()),
         devices: devices::Devices::load(&data_dir),
+        dashboards: devices::Devices::load_dashboards(&data_dir),
     });
     // Open Main now, so a broken database is reported at startup.
     state
@@ -334,6 +337,10 @@ async fn main() -> Result<()> {
         .route("/session", get(auth::session_info))
         .route("/devices", get(auth::list_devices).delete(auth::revoke_device))
         .route("/devices/pair", post(auth::pair_device))
+        .route("/dashboard", get(api::dashboard))
+        .route("/dashboard/tasks", get(api::dashboard_tasks))
+        .route("/dashboard/recent", get(api::dashboard_recent))
+        .route("/dashboard-keys", get(auth::list_dashboard_keys).post(auth::create_dashboard_key).delete(auth::revoke_dashboard_key))
         .route("/health", get(api::health));
 
     let app = Router::new()

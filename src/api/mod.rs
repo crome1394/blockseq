@@ -19,11 +19,13 @@ use crate::workbooks::{MAIN, Workbook};
 use crate::AppState;
 
 mod backups;
+mod dashboard;
 mod events;
 mod files;
 mod settings;
 
 pub use backups::*;
+pub use dashboard::*;
 pub use events::*;
 pub use files::*;
 pub use settings::*;

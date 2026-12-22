@@ -6,6 +6,11 @@
 //! is kept, in `devices.json` (owner-only). The hash covers the password, so
 //! changing `BLOCKSEQ_PASSWORD` unpairs every device, as it signs every
 //! browser out. A device can be revoked from Settings → Security.
+//!
+//! Dashboard keys (see `api::dashboard`) are kept the same way, in their own
+//! file (`dashboard-keys.json`) with their own prefix (`bsqd_`). They are
+//! checked only on the dashboard routes, so a dashboard key never opens the
+//! rest of the API, and a device token is never taken for one.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -41,6 +46,9 @@ pub struct DeviceInfo {
 
 pub struct Devices {
     file: PathBuf,
+    /// What every token starts with: `bsq_` for devices, `bsqd_` for
+    /// dashboard keys.
+    prefix: &'static str,
     /// Hex hash of (password, token) → device.
     map: Mutex<HashMap<String, Device>>,
     /// Held for a whole save (see `save`).
@@ -61,8 +69,8 @@ fn hash(password: &str, token: &str) -> String {
 
 /// 244 random bits from two v4 UUIDs (the OS random source), as hex, with a
 /// prefix so a leaked token is recognisable.
-fn new_token() -> String {
-    format!("bsq_{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
+fn new_token(prefix: &str) -> String {
+    format!("{prefix}{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 
 /// A device name as typed, trimmed to something sensible to show.
@@ -76,18 +84,27 @@ impl Devices {
     /// Loads `devices.json` from the data folder. A missing or damaged file
     /// means no devices: each one pairs again, nothing else is lost.
     pub fn load(data_dir: &Path) -> Self {
-        let file = data_dir.join("devices.json");
+        Self::load_file(data_dir.join("devices.json"), "bsq_")
+    }
+
+    /// Loads `dashboard-keys.json`: read-only keys for dashboards. A missing
+    /// or damaged file means no keys; each dashboard gets a new one.
+    pub fn load_dashboards(data_dir: &Path) -> Self {
+        Self::load_file(data_dir.join("dashboard-keys.json"), "bsqd_")
+    }
+
+    fn load_file(file: PathBuf, prefix: &'static str) -> Self {
         let map = std::fs::read_to_string(&file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Devices { file, map: Mutex::new(map), saving: Mutex::new(()) }
+        Devices { file, prefix, map: Mutex::new(map), saving: Mutex::new(()) }
     }
 
     /// Pairs a new device; returns its id and token (shown to the device once).
     pub fn pair(&self, password: &str, name: &str, now: i64) -> Result<(String, String)> {
         let mut map = self.map.lock();
         if map.len() >= MAX_DEVICES {
-            anyhow::bail!("too many paired devices; revoke one in Settings → Security first");
+            anyhow::bail!("too many already; revoke one in Settings → Security first");
         }
-        let token = new_token();
+        let token = new_token(self.prefix);
         let id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
         map.insert(hash(password, &token), Device { id: id.clone(), name: clean_name(name), created: now, last_seen: now });
         Ok((id, token))
@@ -96,6 +113,9 @@ impl Devices {
     /// The device id when the token is a paired device. The second value
     /// says the file should be written (`last_seen` moved on by an hour).
     pub fn check(&self, password: &str, token: &str, now: i64) -> Option<(String, bool)> {
+        if !token.starts_with(self.prefix) {
+            return None;
+        }
         let mut map = self.map.lock();
         let d = map.get_mut(&hash(password, token))?;
         let stale = now - d.last_seen >= TOUCH_EVERY_MS;
@@ -174,9 +194,29 @@ mod tests {
     }
 
     #[test]
+    fn a_dashboard_key_is_not_a_device_token_and_lives_in_its_own_file() {
+        let dir = std::env::temp_dir().join(format!("bq-dash-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let devices = Devices::load(&dir);
+        let dashboards = Devices::load_dashboards(&dir);
+        let (_, key) = dashboards.pair("pw", "Homepage", 1).unwrap();
+        let (_, token) = devices.pair("pw", "Phone", 1).unwrap();
+        assert!(key.starts_with("bsqd_") && token.starts_with("bsq_") && !token.starts_with("bsqd_"));
+        assert!(dashboards.check("pw", &key, 2).is_some());
+        assert!(devices.check("pw", &key, 2).is_none(), "a dashboard key never works as a device");
+        assert!(dashboards.check("pw", &token, 2).is_none(), "a device token never works as a dashboard key");
+        dashboards.save().unwrap();
+        devices.save().unwrap();
+        assert!(!std::fs::read_to_string(dir.join("dashboard-keys.json")).unwrap().contains(&key));
+        assert!(Devices::load_dashboards(&dir).check("pw", &key, 3).is_some(), "kept across a restart");
+        assert!(Devices::load(&dir).check("pw", &key, 3).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
     fn pairing_is_capped_and_bearer_is_parsed() {
         let dir = std::env::temp_dir();
-        let d = Devices { file: dir.join("unused-devices.json"), map: Mutex::new(HashMap::new()), saving: Mutex::new(()) };
+        let d = Devices { file: dir.join("unused-devices.json"), prefix: "bsq_", map: Mutex::new(HashMap::new()), saving: Mutex::new(()) };
         for i in 0..MAX_DEVICES {
             d.pair("pw", &format!("d{i}"), 0).unwrap();
         }
