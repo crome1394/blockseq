@@ -85,6 +85,10 @@ export const api = {
   dashboardKeys: () => getJson('/api/dashboard-keys', { global: true }),
   createDashboardKey: (name) => request('POST', '/api/dashboard-keys', { name }, { global: true }),
   revokeDashboardKey: (id) => request('DELETE', `/api/dashboard-keys?id=${enc(id)}`, undefined, { global: true }),
+  // Add-only keys for quick capture boxes (docs/capture.md).
+  captureKeys: () => getJson('/api/capture-keys', { global: true }),
+  createCaptureKey: (name) => request('POST', '/api/capture-keys', { name }, { global: true }),
+  revokeCaptureKey: (id) => request('DELETE', `/api/capture-keys?id=${enc(id)}`, undefined, { global: true }),
   // Zips of Main saved before each Restore into Main, newest first.
   backups: () => getJson('/api/backups', { global: true }),
   // Ends this browser's session, or every browser's with `all`.

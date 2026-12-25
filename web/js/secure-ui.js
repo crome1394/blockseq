@@ -189,46 +189,85 @@ async function signInSection(wrap) {
     el('h4', 'settings-subheading', 'Paired devices'),
   );
   const list = el('div', 'device-list');
-  const keys = el('div', 'device-list dashboard-keys');
-  const made = el('div', 'dashboard-made');
-  const name = el('input', 'dashboard-name');
-  name.placeholder = 'Dashboard name, e.g. Homepage';
-  name.autocomplete = 'off';
-  const make = el('button', '', 'Create dashboard key');
-  make.type = 'button';
-  const err = el('p', 'error small');
-  const run = busy(make, err, () => createDashboardKey(name, keys, made));
-  make.addEventListener('click', run);
-  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
-  const makeRow = el('div', 'status-actions');
-  makeRow.append(name, make);
+  const dashboards = keySection(DASHBOARD_KEYS);
+  const captures = keySection(CAPTURE_KEYS);
   wrap.append(
     list,
     el('h4', 'settings-subheading', 'Dashboard keys'),
     el('p', 'small', 'A dashboard such as Homepage can show your page and task counts, open tasks and recent pages. It reads them from /api/dashboard with a key of its own, which opens nothing else: it cannot change notes, read pages or sign in.'),
-    keys, makeRow, err, made,
+    ...dashboards.parts,
+    el('h4', 'settings-subheading', 'Capture keys'),
+    el('p', 'small', 'A capture box, script or phone shortcut can add a line to the end of today\'s journal in the Main workbook through /api/capture. Its key does only that: it cannot read, change or remove notes, or sign in.'),
+    ...captures.parts,
     el('h4', 'settings-subheading', 'Encrypted blocks'),
   );
-  await Promise.all([drawDevices(list), drawDashboardKeys(keys)]);
+  await Promise.all([drawDevices(list), dashboards.draw(), captures.draw()]);
 }
 
-async function drawDashboardKeys(list) {
-  const keys = await api.dashboardKeys().catch(() => null);
-  if (!keys) { list.replaceChildren(el('p', 'muted small', 'Could not load the dashboard keys.')); return; }
-  if (!keys.length) { list.replaceChildren(el('p', 'muted small', 'No dashboard keys yet.')); return; }
+// The kinds of key Settings makes: what each is called, its API calls and
+// what to say about it. `kind` also names its CSS classes.
+const DASHBOARD_KEYS = {
+  kind: 'dashboard',
+  placeholder: 'Dashboard name, e.g. Homepage',
+  fallback: 'Dashboard',
+  list: () => api.dashboardKeys(),
+  create: (name) => api.createDashboardKey(name),
+  revoke: (id) => api.revokeDashboardKey(id),
+  revoking: 'That dashboard stops showing Blockseq until it gets a new key.',
+  open: 'the dashboard addresses are open to anyone who can reach the server',
+  use: 'Put it in the dashboard\'s settings, sent as an X-Api-Key header.',
+  where: () => `Addresses: ${location.origin}/api/dashboard, /api/dashboard/tasks and /api/dashboard/recent.`,
+};
+const CAPTURE_KEYS = {
+  kind: 'capture',
+  placeholder: 'What captures, e.g. Homepage box',
+  fallback: 'Capture',
+  list: () => api.captureKeys(),
+  create: (name) => api.createCaptureKey(name),
+  revoke: (id) => api.revokeCaptureKey(id),
+  revoking: 'Whatever uses it can no longer add to your journal until it gets a new key.',
+  open: 'anyone who can reach the server can add a line',
+  use: 'Send it as an X-Api-Key header.',
+  where: () => `Address: POST ${location.origin}/api/capture with {"text": "…"}.`,
+};
+
+// One kind's list, name box and create button.
+function keySection(k) {
+  const list = el('div', `device-list ${k.kind}-keys`);
+  const made = el('div', `key-made ${k.kind}-made`);
+  const name = el('input', `key-name ${k.kind}-name`);
+  name.placeholder = k.placeholder;
+  name.setAttribute('aria-label', k.placeholder);
+  name.autocomplete = 'off';
+  const make = el('button', '', `Create ${k.kind} key`);
+  make.type = 'button';
+  const err = el('p', 'error small');
+  const draw = () => drawKeys(k, list);
+  const run = busy(make, err, () => createKey(k, name, draw, made));
+  make.addEventListener('click', run);
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+  const row = el('div', 'status-actions');
+  row.append(name, make);
+  return { parts: [list, row, err, made], draw };
+}
+
+async function drawKeys(k, list) {
+  const keys = await k.list().catch(() => null);
+  if (!keys) { list.replaceChildren(el('p', 'muted small', `Could not load the ${k.kind} keys.`)); return; }
+  if (!keys.length) { list.replaceChildren(el('p', 'muted small', `No ${k.kind} keys yet.`)); return; }
   const when = (ms) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  list.replaceChildren(...keys.map((k) => {
+  list.replaceChildren(...keys.map((key) => {
     const row = el('div', 'device-row');
     const info = el('div', '');
-    info.append(el('strong', '', k.name), el('div', 'muted small', `Made ${when(k.created)} · last used ${k.last_seen > k.created ? when(k.last_seen) : 'never'}`));
+    info.append(el('strong', '', key.name), el('div', 'muted small', `Made ${when(key.created)} · last used ${key.last_seen > key.created ? when(key.last_seen) : 'never'}`));
     const revoke = el('button', '', 'Revoke');
     revoke.type = 'button';
     revoke.addEventListener('click', async () => {
-      if (!confirm(`Revoke “${k.name}”? That dashboard stops showing Blockseq until it gets a new key.`)) return;
-      const r = await api.revokeDashboardKey(k.id);
+      if (!confirm(`Revoke “${key.name}”? ${k.revoking}`)) return;
+      const r = await k.revoke(key.id);
       if (!r.ok && r.status !== 404) { toast('Could not revoke it'); return; }
-      toast(`Revoked ${k.name}`);
-      drawDashboardKeys(list);
+      toast(`Revoked ${key.name}`);
+      drawKeys(k, list);
     });
     row.append(info, revoke);
     return row;
@@ -237,13 +276,13 @@ async function drawDashboardKeys(list) {
 
 // Makes a key and shows it in place, once (Settings is itself a dialog, so
 // a second dialog would close it).
-async function createDashboardKey(name, list, made) {
-  const r = await api.createDashboardKey(name.value.trim() || 'Dashboard');
+async function createKey(k, name, draw, made) {
+  const r = await k.create(name.value.trim() || k.fallback);
   if (!r.ok) throw new Error(explain(r.data, 'Could not make the key.'));
   name.value = '';
-  await drawDashboardKeys(list);
+  await draw();
   if (!r.data.key) {
-    made.replaceChildren(el('p', 'small', 'Blockseq has no password (BLOCKSEQ_PASSWORD), so the dashboard addresses are open to anyone who can reach the server, like everything else. No key is needed.'));
+    made.replaceChildren(el('p', 'small', `Blockseq has no password (BLOCKSEQ_PASSWORD), so ${k.open}, like everything else. No key is needed.`));
     return;
   }
   const key = r.data.key;
@@ -256,10 +295,10 @@ async function createDashboardKey(name, list, made) {
   const tools = el('div', 'status-actions');
   tools.append(copy, done);
   made.replaceChildren(
-    el('p', 'small', 'Your new key. Put it in the dashboard\'s settings, sent as an X-Api-Key header. It is shown only this once.'),
-    el('div', 'recovery-key dashboard-key', key),
+    el('p', 'small', `Your new key. ${k.use} It is shown only this once.`),
+    el('div', `recovery-key api-key ${k.kind}-key`, key),
     tools,
-    el('p', 'muted small', `Addresses: ${location.origin}/api/dashboard, /api/dashboard/tasks and /api/dashboard/recent. Changing BLOCKSEQ_PASSWORD revokes every key.`),
+    el('p', 'muted small', `${k.where()} Changing BLOCKSEQ_PASSWORD revokes every key.`),
   );
 }
 

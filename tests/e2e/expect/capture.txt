@@ -1,0 +1,26 @@
+empty at first: true
+key shown once: true
+listed apart from dashboard keys: true
+key adds a line: true
+reply says nothing of the notes: true
+bearer works too: true
+open tab shows it: true
+one line, one block, at the end: true
+none lost in a burst: true
+capture survives an edit under way: true
+the tab asks and keeps the edit: true
+cannot read notes: true
+cannot change or delete: true
+not key management: true
+no reading on its own address: true
+not the dashboard: true
+a dashboard key cannot capture: true
+wrong key refused: true
+nothing without a key: true
+other sites refused: true
+empty and long refused: true
+huge body refused: true
+refusals added nothing: true
+key file holds no key: true
+in the Markdown file: true
+revoked key refused: true
