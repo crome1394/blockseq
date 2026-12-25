@@ -11,7 +11,7 @@ All notable changes to Blockseq are listed here, newest first. Each entry ends w
 ### Added
 
 - **Quick capture.** `POST /api/capture` adds one line to the end of today's journal (docs/capture.md). Settings → Security → Capture keys makes a key that can do only that: it cannot read, change or remove notes. It stops working when revoked or when `BLOCKSEQ_PASSWORD` changes.
-- **Dashboard API.** Homepage and other dashboards can show page and task counts, open tasks and recently changed pages (docs/dashboard.md). Settings → Security → Dashboard keys makes a read-only key for each dashboard; a key opens only those addresses and stops working when revoked or when `BLOCKSEQ_PASSWORD` changes.
+- **Dashboard API.** Homepage and other dashboards can show page and task counts, open tasks and recently changed pages, with or without journal days (docs/dashboard.md). Settings → Security → Dashboard keys makes a read-only key for each dashboard; a key opens only those addresses and stops working when revoked or when `BLOCKSEQ_PASSWORD` changes.
 - **Format bar placement.** Settings → Editor → Formatting bar placement: **Movable** (drag the bar by its ⠿ handle to park it anywhere; double-click the handle to bring it back) or **Inline** (the bar is inserted between the edited block and the row above, so it covers nothing).
 - **Paired devices.** An app (such as the Android app) pairs once with the password and then uses a token of its own, so the password is not stored on the device. Settings → Security lists paired devices with Revoke. Changing `BLOCKSEQ_PASSWORD` unpairs every device.
 - **Horizontal line.** A line of `---` (or `***`, `___`) in a block draws a horizontal line. Insert one with `/hr` or the format bar's Insert menu.

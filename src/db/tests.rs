@@ -651,9 +651,14 @@ fn a_dashboard_counts_pages_journals_and_recent_edits() {
     assert!(n.words >= 7);
     assert_eq!(n.last_edit_page.as_deref(), Some("Recipes"), "the page saved last");
     assert_eq!(counts(&c, 20_261_222).unwrap().journal_today, 0);
-    let recent = recent_pages(&c, 2).unwrap();
+    let recent = recent_pages(&c, 2, true).unwrap();
     assert_eq!(recent.len(), 2);
     assert_eq!((recent[0].name.as_str(), recent[1].name.as_str()), ("Recipes", "Dec 21st, 2026"));
+    let pages: Vec<String> = recent_pages(&c, 1, false).unwrap().into_iter().map(|p| p.name).collect();
+    assert_eq!(pages, ["Recipes"]);
+    // A newer journal doesn't use up the limit.
+    c.execute_batch("UPDATE pages SET updated_at = 9000 WHERE journal_day IS NOT NULL").unwrap();
+    assert_eq!(recent_pages(&c, 1, false).unwrap()[0].name, "Recipes");
     assert_eq!(n.last_edit, 3000);
     assert_eq!(tasks(&c).unwrap().len(), 2);
 }

@@ -30,6 +30,8 @@ pub struct Ask {
     /// `open` (default), `done`, `all`, or one status word such as `DOING`.
     status: Option<String>,
     limit: Option<usize>,
+    /// `false` leaves journal days out of the recent pages.
+    journals: Option<bool>,
     /// Shown as the only item when a list would be empty.
     idle: Option<String>,
 }
@@ -213,7 +215,7 @@ pub async fn dashboard_tasks(State(s): Shared, Wb(wb): Wb, Query(ask): Query<Ask
 /// GET /api/dashboard/recent: the pages changed most recently.
 pub async fn dashboard_recent(Wb(wb): Wb, Query(ask): Query<Ask>) -> ApiResult {
     blocking(move || {
-        let pages = db::recent_pages(&wb.read(), i64::try_from(ask.limit()).unwrap_or(10))?;
+        let pages = db::recent_pages(&wb.read(), i64::try_from(ask.limit()).unwrap_or(10), ask.journals.unwrap_or(true))?;
         let now = db::now_ms();
         let mut items: Vec<Value> = pages
             .iter()

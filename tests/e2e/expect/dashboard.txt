@@ -14,3 +14,4 @@ key file holds no key: true
 revoked key refused: true
 list empty again: true
 key hidden after Done: true
+journals can be left out: true

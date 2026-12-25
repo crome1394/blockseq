@@ -249,14 +249,16 @@ pub fn counts(conn: &Connection, today: i64) -> Result<Counts> {
     })
 }
 
-/// Pages with something in them, most recently changed first.
-pub fn recent_pages(conn: &Connection, limit: i64) -> Result<Vec<PageSummary>> {
+/// Pages with something in them, most recently changed first; journal days
+/// only when `journals` is set.
+pub fn recent_pages(conn: &Connection, limit: i64, journals: bool) -> Result<Vec<PageSummary>> {
     let mut stmt = conn.prepare(
         "SELECT p.name, p.journal_day, p.created_at, p.updated_at, p.block_count, p.favorite, p.words
          FROM pages p WHERE EXISTS (SELECT 1 FROM blocks b WHERE b.page_id = p.id)
+           AND (?2 OR p.journal_day IS NULL)
          ORDER BY p.updated_at DESC LIMIT ?1",
     )?;
-    let rows = stmt.query_map([limit], |r| {
+    let rows = stmt.query_map(params![limit, journals], |r| {
         Ok(PageSummary {
             name: r.get(0)?,
             journal_day: r.get(1)?,

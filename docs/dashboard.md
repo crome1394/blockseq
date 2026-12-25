@@ -36,7 +36,7 @@ unless asked). "Today" is the server's day. Times are Unix seconds.
 |---|---|
 | `/api/dashboard` | The workbook's totals, below |
 | `/api/dashboard/tasks?status=open&limit=10&idle=Nothing+to+do` | `count` and `items`: tasks, journals newest first, then other pages by name. `status` is `open` (unfinished, the default), `done`, `all`, or one status word such as `DOING`. With `idle`, one item with that text when there are none |
-| `/api/dashboard/recent?limit=10` | `items`: the pages changed most recently |
+| `/api/dashboard/recent?limit=10` | `items`: the pages changed most recently. `journals=false` leaves journal days out |
 
 Lists answer at most `limit` items (1 to 50, 10 unless asked).
 
@@ -109,4 +109,5 @@ file:
               limit: 5
 ```
 
-Swap `/tasks` for `/recent` (with `name: name`) for the pages changed last.
+Swap `/tasks` for `/recent` (with `name: name`) for the pages changed last, and add
+`?journals=false` to leave journal days out.

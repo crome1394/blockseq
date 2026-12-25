@@ -62,6 +62,8 @@ try {
   console.log("key reads the tasks:", tasks.items[0]?.text === "Call Ada" && tasks.items[0]?.label === "Today", JSON.stringify(tasks));
   const recent = await (await get("/api/dashboard/recent", { authorization: `Bearer ${key}` })).json();
   console.log("bearer works too:", recent.items?.length === 1);
+  const pages = await (await get("/api/dashboard/recent?journals=false&idle=None", k)).json();
+  console.log("journals can be left out:", pages.items?.length === 1 && pages.items[0].line === "None");
   console.log("not the rest of the API:", (await get("/api/pages", k)).status === 401 && (await get("/api/pages", { authorization: `Bearer ${key}` })).status === 401);
   console.log("not key management:", (await get("/api/dashboard-keys", k)).status === 401);
   console.log("not as a password:", (await get("/api/pages", { authorization: `Basic ${btoa(`x:${key}`)}` })).status === 401);
