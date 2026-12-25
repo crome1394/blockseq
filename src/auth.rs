@@ -157,9 +157,10 @@ pub async fn require_password(State(s): State<Arc<AppState>>, req: Request, next
     if open_path(req.uri().path()) {
         return next.run(req).await;
     }
-    // A dashboard key, on the dashboard routes only (see api/dashboard.rs).
-    if is_dashboard_path(req.uri().path())
-        && let Some(key) = dashboard_key(req.headers())
+    // A dashboard key on the dashboard routes only (see api/dashboard.rs), a
+    // capture key on the capture route only (see api/capture.rs).
+    if let Some(kind) = KeyKind::for_path(req.uri().path())
+        && let Some(key) = api_key(req.headers(), kind)
     {
         let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map_or(IpAddr::from([0, 0, 0, 0]), |c| c.0.ip());
         let ip = client_ip(peer, req.headers(), &s.trusted_proxies);
@@ -172,16 +173,16 @@ pub async fn require_password(State(s): State<Arc<AppState>>, req: Request, next
             )
                 .into_response();
         }
-        if let Some((_, persist)) = s.dashboards.check(expected, &key, crate::db::now_ms()) {
+        if let Some((_, persist)) = kind.store(&s).check(expected, &key, crate::db::now_ms()) {
             s.limiter.succeeded(ip);
             if persist {
-                save_dashboards(&s);
+                save_keys(&s, kind);
             }
             return next.run(req).await;
         }
         s.limiter.failed(ip, &key, now);
-        tracing::warn!("wrong dashboard key from {ip}");
-        return (StatusCode::UNAUTHORIZED, axum::Json(serde_json::json!({ "error": "dashboard", "message": "That dashboard key does not work: it was revoked, or the password changed." }))).into_response();
+        tracing::warn!("wrong {} key from {ip}", kind.name());
+        return (StatusCode::UNAUTHORIZED, axum::Json(serde_json::json!({ "error": kind.name(), "message": format!("That {} key does not work: it was revoked, or the password changed.", kind.name()) }))).into_response();
     }
     // A paired device (see devices.rs). A wrong or revoked token is a 401 the
     // app understands as "pair again", never a basic-auth prompt.
@@ -263,25 +264,64 @@ fn save_sessions(s: &Arc<AppState>) {
     });
 }
 
-/// The dashboard's own routes: `/api/dashboard` and what is under it. Not
-/// `/api/dashboard-keys`, which only the owner (signed in) may use.
-fn is_dashboard_path(path: &str) -> bool {
-    path == "/api/dashboard" || path.starts_with("/api/dashboard/")
+/// Keys that open only a few addresses, for programs that aren't a browser
+/// or a paired device. Each kind has its own file and prefix (`devices.rs`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum KeyKind {
+    /// Reads `/api/dashboard` and what is under it.
+    Dashboard,
+    /// Adds a line with `/api/capture`.
+    Capture,
 }
 
-/// The dashboard key a request carries: `X-Api-Key`, or a bearer token with
-/// the dashboard prefix.
-fn dashboard_key(headers: &HeaderMap) -> Option<String> {
+impl KeyKind {
+    /// The kind a path takes. Not `/api/dashboard-keys` or
+    /// `/api/capture-keys`, which only the owner (signed in) may use.
+    fn for_path(path: &str) -> Option<Self> {
+        if path == "/api/dashboard" || path.starts_with("/api/dashboard/") {
+            Some(Self::Dashboard)
+        } else if path == "/api/capture" {
+            Some(Self::Capture)
+        } else {
+            None
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Dashboard => "dashboard",
+            Self::Capture => "capture",
+        }
+    }
+
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Dashboard => "bsqd_",
+            Self::Capture => "bsqc_",
+        }
+    }
+
+    fn store(self, s: &AppState) -> &crate::devices::Devices {
+        match self {
+            Self::Dashboard => &s.dashboards,
+            Self::Capture => &s.captures,
+        }
+    }
+}
+
+/// The key a request carries: `X-Api-Key`, or a bearer token with the kind's
+/// prefix.
+fn api_key(headers: &HeaderMap, kind: KeyKind) -> Option<String> {
     let given = headers.get("x-api-key").and_then(|v| v.to_str().ok()).map(str::trim).filter(|k| !k.is_empty() && k.len() <= 128);
-    given.or_else(|| crate::devices::bearer(headers).filter(|t| t.starts_with("bsqd_"))).map(str::to_string)
+    given.or_else(|| crate::devices::bearer(headers).filter(|t| t.starts_with(kind.prefix()))).map(str::to_string)
 }
 
-/// Writes dashboard-keys.json off the async threads; a failure is logged.
-fn save_dashboards(s: &Arc<AppState>) {
+/// Writes a kind's key file off the async threads; a failure is logged.
+fn save_keys(s: &Arc<AppState>, kind: KeyKind) {
     let s = s.clone();
     tokio::task::spawn_blocking(move || {
-        if let Err(e) = s.dashboards.save() {
-            tracing::warn!("could not save dashboard keys: {e:#}");
+        if let Err(e) = kind.store(&s).save() {
+            tracing::warn!("could not save {} keys: {e:#}", kind.name());
         }
     });
 }
@@ -292,21 +332,34 @@ pub struct KeyBody {
     name: String,
 }
 
-/// POST /api/dashboard-keys (JSON `{name}`): a new read-only key for a
-/// dashboard, shown once. Without `BLOCKSEQ_PASSWORD` the dashboard routes
-/// are open like everything else, and `key` is null.
-pub async fn create_dashboard_key(State(s): State<Arc<AppState>>, axum::Json(body): axum::Json<KeyBody>) -> Response {
+/// Makes a key, shown once. Without `BLOCKSEQ_PASSWORD` the addresses are
+/// open like everything else, and `key` is null.
+fn create_key(s: &Arc<AppState>, kind: KeyKind, name: &str) -> Response {
     let Some(expected) = &s.password else {
         return axum::Json(serde_json::json!({ "key": null, "id": null })).into_response();
     };
-    match s.dashboards.pair(expected, &body.name, crate::db::now_ms()) {
+    match kind.store(s).pair(expected, name, crate::db::now_ms()) {
         Ok((id, key)) => {
-            save_dashboards(&s);
-            tracing::info!("made dashboard key {id}");
+            save_keys(s, kind);
+            tracing::info!("made {} key {id}", kind.name());
             axum::Json(serde_json::json!({ "key": key, "id": id })).into_response()
         }
         Err(e) => (StatusCode::CONFLICT, axum::Json(serde_json::json!({ "error": "invalid", "message": e.to_string() }))).into_response(),
     }
+}
+
+fn revoke_key(s: &Arc<AppState>, kind: KeyKind, id: &str) -> Response {
+    if !kind.store(s).revoke(id) {
+        return (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({ "error": "not_found" }))).into_response();
+    }
+    save_keys(s, kind);
+    tracing::info!("revoked {} key {id}", kind.name());
+    StatusCode::NO_CONTENT.into_response()
+}
+
+/// POST /api/dashboard-keys (JSON `{name}`): a new read-only key.
+pub async fn create_dashboard_key(State(s): State<Arc<AppState>>, axum::Json(body): axum::Json<KeyBody>) -> Response {
+    create_key(&s, KeyKind::Dashboard, &body.name)
 }
 
 /// GET /api/dashboard-keys: the keys, most recently used first.
@@ -316,12 +369,22 @@ pub async fn list_dashboard_keys(State(s): State<Arc<AppState>>) -> Response {
 
 /// DELETE /api/dashboard-keys?id=: the key stops working.
 pub async fn revoke_dashboard_key(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<DeviceId>) -> Response {
-    if !s.dashboards.revoke(&q.id) {
-        return (StatusCode::NOT_FOUND, axum::Json(serde_json::json!({ "error": "not_found" }))).into_response();
-    }
-    save_dashboards(&s);
-    tracing::info!("revoked dashboard key {}", q.id);
-    StatusCode::NO_CONTENT.into_response()
+    revoke_key(&s, KeyKind::Dashboard, &q.id)
+}
+
+/// POST /api/capture-keys (JSON `{name}`): a new add-only key.
+pub async fn create_capture_key(State(s): State<Arc<AppState>>, axum::Json(body): axum::Json<KeyBody>) -> Response {
+    create_key(&s, KeyKind::Capture, &body.name)
+}
+
+/// GET /api/capture-keys: the keys, most recently used first.
+pub async fn list_capture_keys(State(s): State<Arc<AppState>>) -> Response {
+    axum::Json(s.captures.list()).into_response()
+}
+
+/// DELETE /api/capture-keys?id=: the key stops working.
+pub async fn revoke_capture_key(State(s): State<Arc<AppState>>, axum::extract::Query(q): axum::extract::Query<DeviceId>) -> Response {
+    revoke_key(&s, KeyKind::Capture, &q.id)
 }
 
 /// Writes devices.json off the async threads; a failure is logged.
@@ -638,6 +701,15 @@ mod tests {
         assert!(l.locked_for(oldest, later).is_none());
         assert!(l.locked_for(newest, later).is_some());
         assert!(l.locked_for(extra, later).is_some());
+    }
+
+    #[test]
+    fn each_kind_of_key_has_its_own_addresses() {
+        assert_eq!(KeyKind::for_path("/api/dashboard/tasks"), Some(KeyKind::Dashboard));
+        assert_eq!(KeyKind::for_path("/api/capture"), Some(KeyKind::Capture));
+        for path in ["/api/dashboard-keys", "/api/capture-keys", "/api/capture/", "/api/capture/x", "/api/page", "/api/pages", "/"] {
+            assert_eq!(KeyKind::for_path(path), None, "{path}");
+        }
     }
 
     #[test]

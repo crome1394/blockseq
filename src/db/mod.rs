@@ -690,6 +690,22 @@ pub fn save_page_noting(
     save_page_inner(conn, name, base_version, blocks, task_words, false, Some(reason))
 }
 
+/// Adds a block at the end of a page, creating the page if needed, and
+/// returns the page as saved. Blocks already there are never touched. Call
+/// it with the database locked: it reads the page and saves over it.
+pub fn append_block(conn: &Connection, name: &str, content: &str, task_words: &[String]) -> Result<(PageMeta, Vec<Block>)> {
+    let page = get_page(conn, name)?;
+    let mut blocks = match &page {
+        Some(p) => get_blocks(conn, &p.id)?,
+        None => vec![],
+    };
+    blocks.push(Block { id: uuid::Uuid::new_v4().to_string(), parent_id: None, content: content.to_string(), collapsed: false });
+    match save_page(conn, name, page.map_or(0, |p| p.version), &blocks, task_words)? {
+        SaveOutcome::Saved(p) => Ok((p, blocks)),
+        _ => bail!("the page changed while adding to it"),
+    }
+}
+
 /// `allow_moves`: block ids that belong to another page are moved here
 /// (used when merging pages). Otherwise such ids are refused, so pasting a
 /// copy can never take blocks away from the page they came from.

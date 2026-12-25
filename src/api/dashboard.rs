@@ -40,7 +40,8 @@ impl Ask {
     }
 }
 
-fn day_number(d: NaiveDate) -> i64 {
+/// A day as yyyymmdd, like `journal_day`.
+pub(super) fn day_number(d: NaiveDate) -> i64 {
     i64::from(d.year()) * 10000 + i64::from(d.month()) * 100 + i64::from(d.day())
 }
 

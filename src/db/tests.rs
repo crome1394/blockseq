@@ -657,3 +657,21 @@ fn a_dashboard_counts_pages_journals_and_recent_edits() {
     assert_eq!(n.last_edit, 3000);
     assert_eq!(tasks(&c).unwrap().len(), 2);
 }
+
+#[test]
+fn appending_adds_a_last_block_and_touches_nothing_else() {
+    let c = mem();
+    let words = vec!["TODO".to_string()];
+    let (page, blocks) = append_block(&c, "Dec 24th, 2026", "first", &words).unwrap();
+    assert_eq!((page.journal_day, blocks.len()), (Some(20_261_224), 1), "the journal is created");
+    let before = vec![block("a", None, "parent"), block("b", Some("a"), "child"), block("e", None, "")];
+    let SaveOutcome::Saved(page) = save_page(&c, "Dec 24th, 2026", page.version, &before, &words).unwrap() else { panic!() };
+    let (after, blocks) = append_block(&c, "Dec 24th, 2026", "TODO call [[Ada]]", &words).unwrap();
+    assert_eq!(blocks[..3], before[..], "what was there stays as it was");
+    assert_eq!((blocks[3].parent_id.as_deref(), blocks[3].content.as_str()), (None, "TODO call [[Ada]]"));
+    assert_eq!(get_blocks(&c, &after.id).unwrap(), blocks);
+    assert!(after.version > page.version, "open tabs notice");
+    // A tab that still has the old version can't save over the new line.
+    assert!(matches!(save_page(&c, "Dec 24th, 2026", page.version, &before, &words).unwrap(), SaveOutcome::Conflict(..)));
+    assert_eq!(backlinks(&c, "Ada").unwrap().len(), 1, "links in it count");
+}

@@ -28,12 +28,13 @@ in sync through autosave, versioned page saves and a live event stream.
 | `src/api/files.rs` | Uploads (free-space reservation), serving assets, the full-path rules |
 | `src/api/settings.rs` | Workbooks and the shared settings (task statuses, encryption key) |
 | `src/api/dashboard.rs` | The read-only dashboard API: totals, tasks and recent pages for Homepage and the like |
+| `src/api/capture.rs` | Quick capture: adds one line to the end of today's journal in Main |
 | `src/api/backups.rs` | Download backup, restore (new workbook or into Main), before-restore zips |
 | `src/workbooks.rs` | Workbook registry (Main + `workbooks/<name>/`), Markdown mirror per workbook, Logseq graph import, rename (checkpoints and holds the open database while the folder moves; old handles are marked `retired` so they stop writing Markdown under the old name). Main's display name is `main_name` in `config.json` |
 | `src/config.rs` | Shared settings in `config.json` (task statuses, wrapped encryption key). `load` errors on a damaged file (falls back to `config.json.bak`), `save` keeps the previous version as `.bak` and writes durably (`write_durable`: unique temp file, fsync, rename, fsync folder). All API changes go through `api::update_config` under the settings lock |
 | `src/auth.rs` | Optional password: browser sign-in page and sign-out, basic auth for other clients (SHA-256 compare) and the wrong-password limit (10 distinct wrong passwords per client per 15 minutes; the full map drops the oldest client; client address from `X-Forwarded-For` only for `BLOCKSEQ_TRUSTED_PROXIES`) |
 | `src/session.rs` | Browser sign-in sessions: cookie, hashed tokens in `sessions.json`, 90-day idle limit |
-| `src/devices.rs` | Paired devices (apps): tokens, `devices.json`, revoke; dashboard keys the same way in `dashboard-keys.json` |
+| `src/devices.rs` | Paired devices (apps): tokens, `devices.json`, revoke; dashboard keys the same way in `dashboard-keys.json`, capture keys in `capture-keys.json` |
 | `src/guard.rs` | Outermost middleware: refuses cross-site non-GET requests (`Sec-Fetch-Site`, else `Origin` vs `Host`; `X-Forwarded-Host` only when the TCP peer is in `BLOCKSEQ_TRUSTED_PROXIES`) and host names outside `BLOCKSEQ_HOSTS`; adds the CSP (HTML only), `X-Frame-Options`, `Referrer-Policy`, `nosniff` |
 | `src/backup.rs` | Backup zips (`GET /api/export`, `blockseq export`) and restoring them as new workbooks or into Main (`POST /api/import`) |
 | `src/crypto.rs` | Terminal password reset for encrypted blocks (same formats as `crypto.js`) |
@@ -367,6 +368,15 @@ CRDTs (conflict-free merge structures):
   `X-Api-Key` or a `bsqd_` bearer token; anywhere else it is just a wrong
   token. Wrong keys count toward the guess limit and get 401
   `{"error":"dashboard"}`.
+- **Capture keys** (`devices.rs`, `api/capture.rs`). The same again, in
+  `capture-keys.json` with the prefix `bsqc_`, checked only on
+  `/api/capture` (`auth::KeyKind` maps a path to the kind of key it takes).
+  The handler makes the text one line, then `db::append_block` reads the
+  page and saves it with one more block through `save_page`, all under the
+  workbook's lock, so version checks, history, the mirror and live updates
+  work as for any save. The answer holds the journal's name and nothing else
+  from the notes. A tab with unsaved edits to that page gets the usual
+  conflict.
 - **Static files** are embedded with `rust-embed`. Debug builds read `web/`
   from disk, so UI edits only need a browser refresh. Release builds bake the
   files in.

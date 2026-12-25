@@ -63,6 +63,7 @@ Put [Caddy](https://caddyserver.com) in front for HTTPS and set a password in
 | [Your data and backups](docs/data.md) | Where notes live, safety, backup, restore, nightly cron job |
 | [Using Blockseq](docs/usage.md) | Keyboard, formatting, files, tasks, maths, encrypted blocks |
 | [Dashboard API](docs/dashboard.md) | Read-only totals, tasks and recent pages for Homepage, and their keys |
+| [Quick capture](docs/capture.md) | Add a line to today's journal from a dashboard, script or phone, with an add-only key |
 | [Architecture](ARCHITECTURE.md) | Data model, saving and sync, the API |
 | [Changelog](CHANGELOG.md) | What changed, by release |
 | [Contributing](AGENTS.md) | How to build, test and work on it |

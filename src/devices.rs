@@ -10,7 +10,9 @@
 //! Dashboard keys (see `api::dashboard`) are kept the same way, in their own
 //! file (`dashboard-keys.json`) with their own prefix (`bsqd_`). They are
 //! checked only on the dashboard routes, so a dashboard key never opens the
-//! rest of the API, and a device token is never taken for one.
+//! rest of the API, and a device token is never taken for one. Capture keys
+//! (`capture-keys.json`, `bsqc_`, see `api::capture`) are the same again, for
+//! the one address that adds a line to today's journal.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -47,7 +49,7 @@ pub struct DeviceInfo {
 pub struct Devices {
     file: PathBuf,
     /// What every token starts with: `bsq_` for devices, `bsqd_` for
-    /// dashboard keys.
+    /// dashboard keys, `bsqc_` for capture keys.
     prefix: &'static str,
     /// Hex hash of (password, token) → device.
     map: Mutex<HashMap<String, Device>>,
@@ -91,6 +93,12 @@ impl Devices {
     /// or damaged file means no keys; each dashboard gets a new one.
     pub fn load_dashboards(data_dir: &Path) -> Self {
         Self::load_file(data_dir.join("dashboard-keys.json"), "bsqd_")
+    }
+
+    /// Loads `capture-keys.json`: keys that only add a line to today's
+    /// journal. A missing or damaged file means no keys.
+    pub fn load_captures(data_dir: &Path) -> Self {
+        Self::load_file(data_dir.join("capture-keys.json"), "bsqc_")
     }
 
     fn load_file(file: PathBuf, prefix: &'static str) -> Self {
@@ -210,6 +218,24 @@ mod tests {
         assert!(!std::fs::read_to_string(dir.join("dashboard-keys.json")).unwrap().contains(&key));
         assert!(Devices::load_dashboards(&dir).check("pw", &key, 3).is_some(), "kept across a restart");
         assert!(Devices::load(&dir).check("pw", &key, 3).is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_capture_key_is_no_other_kind_of_key() {
+        let dir = std::env::temp_dir().join(format!("bq-capture-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (devices, dashboards, captures) = (Devices::load(&dir), Devices::load_dashboards(&dir), Devices::load_captures(&dir));
+        let (_, key) = captures.pair("pw", "Homepage", 1).unwrap();
+        let (_, dash) = dashboards.pair("pw", "Homepage", 1).unwrap();
+        assert!(key.starts_with("bsqc_"));
+        assert!(captures.check("pw", &key, 2).is_some());
+        assert!(devices.check("pw", &key, 2).is_none() && dashboards.check("pw", &key, 2).is_none());
+        assert!(captures.check("pw", &dash, 2).is_none(), "a dashboard key stays read-only");
+        assert!(captures.check("new", &key, 2).is_none(), "a new password revokes it");
+        captures.save().unwrap();
+        assert!(!std::fs::read_to_string(dir.join("capture-keys.json")).unwrap().contains(&key));
+        assert!(Devices::load_captures(&dir).check("pw", &key, 3).is_some(), "kept across a restart");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

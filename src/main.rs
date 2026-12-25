@@ -77,6 +77,8 @@ pub struct AppState {
     pub devices: devices::Devices,
     /// Read-only keys for dashboards (`dashboard-keys.json`).
     pub dashboards: devices::Devices,
+    /// Add-only keys for quick capture (`capture-keys.json`).
+    pub captures: devices::Devices,
 }
 
 impl AppState {
@@ -293,6 +295,7 @@ async fn main() -> Result<()> {
         sessions: session::Sessions::load(&data_dir, db::now_ms()),
         devices: devices::Devices::load(&data_dir),
         dashboards: devices::Devices::load_dashboards(&data_dir),
+        captures: devices::Devices::load_captures(&data_dir),
     });
     // Open Main now, so a broken database is reported at startup.
     state
@@ -341,6 +344,8 @@ async fn main() -> Result<()> {
         .route("/dashboard/tasks", get(api::dashboard_tasks))
         .route("/dashboard/recent", get(api::dashboard_recent))
         .route("/dashboard-keys", get(auth::list_dashboard_keys).post(auth::create_dashboard_key).delete(auth::revoke_dashboard_key))
+        .route("/capture", post(api::capture).layer(axum::extract::DefaultBodyLimit::max(api::MAX_CAPTURE_BYTES)))
+        .route("/capture-keys", get(auth::list_capture_keys).post(auth::create_capture_key).delete(auth::revoke_capture_key))
         .route("/health", get(api::health));
 
     let app = Router::new()
